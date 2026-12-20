@@ -101,8 +101,6 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeLoadModel(
     }
 
     llama_model_params mparams = llama_model_default_params();
-    mparams.use_mmap = true;
-    mparams.use_mlock = false;
 
     LOGI("Loading GGUF model: %s", model_path.c_str());
     g_model = llama_model_load_from_file(model_path.c_str(), mparams);
@@ -210,7 +208,10 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerate(
 
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler *smpl = llama_sampler_chain_init(sparams);
-    llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, 1.12f, 0.0f, 0.0f));
+    llama_sampler_chain_add(
+        smpl,
+        llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.12f, 0.0f, 0.0f)
+    );
     llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
     llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.92f, 1));
     llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature > 0.0f ? temperature : 0.75f));
