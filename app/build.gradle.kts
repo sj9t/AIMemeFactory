@@ -83,7 +83,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.mlkit.text.recognition.devanagari)
-    implementation(libs.mlkit.object.detection)
+    implementation(libs.mlkit.vision.objects)
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.effect)
     implementation(libs.androidx.media3.common)
