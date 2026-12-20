@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.aimemefactory"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.aimemefactory"
