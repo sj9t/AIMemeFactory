@@ -365,7 +365,7 @@ fun VideoStudioScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        state.geminiSceneContext?.let { ctxText ->
+                        state.geminiSceneContext?.takeIf { it.isNotBlank() }?.let { ctxText ->
                             Text(
                                 "Gemini Context: $ctxText",
                                 style = MaterialTheme.typography.bodyMedium,

@@ -933,6 +933,39 @@ private fun AiToolPanel(
             }
         }
 
+        state.geminiSceneContext?.takeIf { it.isNotBlank() }?.let { ctxText ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Gemini Scene Context: $ctxText",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+        }
+
+        state.generatedCaptions.forEach { suggestion ->
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onApplyCaption(suggestion) },
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Text(suggestion.text, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "${suggestion.source.label} • Tap to add to canvas",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
         // Vision OCR + Object Detection actions
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1025,38 +1058,6 @@ private fun AiToolPanel(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Fast Offline Fallback (Zero RAM)")
-        }
-
-        state.geminiSceneContext?.let { ctxText ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                shape = RoundedCornerShape(10.dp),
-            ) {
-                Text(
-                    text = "Gemini Scene Context: $ctxText",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(10.dp),
-                )
-            }
-        }
-
-        state.generatedCaptions.forEach { suggestion ->
-            Card(
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onApplyCaption(suggestion) },
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text(suggestion.text, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "${suggestion.source.label} • Tap to add to canvas",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
         }
     }
 }

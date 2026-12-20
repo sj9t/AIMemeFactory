@@ -24,8 +24,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -48,14 +50,33 @@ object GeminiResponseParser {
 
     fun parseGenerateContentResponse(rawResponseJson: String): GeminiStructuredPayload {
         val root = json.parseToJsonElement(rawResponseJson).jsonObject
-        val candidates = root["candidates"]?.jsonArray ?: return GeminiStructuredPayload()
-        val firstCandidate = candidates.firstOrNull()?.jsonObject ?: return GeminiStructuredPayload()
+        val blockReason = root["promptFeedback"]?.jsonObject?.get("blockReason")?.jsonPrimitive?.contentOrNull
+        val candidates = root["candidates"]?.jsonArray
+        val firstCandidate = candidates?.firstOrNull()?.jsonObject
+        if (firstCandidate == null) {
+            val reason = blockReason ?: "no candidates returned"
+            error("Gemini returned no response ($reason).")
+        }
+
+        val finishReason = firstCandidate["finishReason"]?.jsonPrimitive?.contentOrNull
         val parts = firstCandidate["content"]?.jsonObject?.get("parts")?.jsonArray
-            ?: return GeminiStructuredPayload()
-        val text = parts.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }
+        if (parts == null || parts.isEmpty()) {
+            val reason = listOfNotNull(finishReason, blockReason).joinToString(" / ").ifBlank { "empty parts" }
+            error("Gemini returned no text ($reason). Try again or shorten the topic hint.")
+        }
+
+        // Skip internal model reasoning parts ("thought": true) emitted by thinking models
+        val nonThoughtParts = parts.filter { part ->
+            part.jsonObject["thought"]?.jsonPrimitive?.booleanOrNull != true
+        }
+        val candidateParts = if (nonThoughtParts.isNotEmpty()) nonThoughtParts else parts
+        val text = candidateParts.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }
             .joinToString("\n")
             .trim()
-        if (text.isEmpty()) return GeminiStructuredPayload()
+        if (text.isEmpty()) {
+            val reason = listOfNotNull(finishReason, blockReason).joinToString(" / ").ifBlank { "empty text" }
+            error("Gemini returned empty text ($reason). Try again.")
+        }
 
         // Strip optional markdown code fences if present
         val cleanedJson = text
@@ -64,14 +85,31 @@ object GeminiResponseParser {
             .removeSuffix("```")
             .trim()
 
-        return runCatching {
+        val decoded = runCatching {
             json.decodeFromString(GeminiStructuredPayload.serializer(), cleanedJson)
-        }.getOrElse {
-            GeminiStructuredPayload(
-                sceneContext = "Visual analysis complete",
-                captions = MemePromptBuilder.parseBatchOutput(text, maxCount = 5),
+        }.getOrNull()
+
+        if (decoded != null) {
+            var resolvedContext = decoded.sceneContext.trim()
+            if (resolvedContext.isEmpty()) {
+                val obj = runCatching { json.parseToJsonElement(cleanedJson).jsonObject }.getOrNull()
+                resolvedContext = obj?.let {
+                    it["scene_context"] ?: it["context"] ?: it["description"] ?: it["summary"]
+                }?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            }
+            if (resolvedContext.isEmpty() && decoded.captions.isNotEmpty()) {
+                resolvedContext = "Visual analysis complete"
+            }
+            return GeminiStructuredPayload(
+                sceneContext = resolvedContext,
+                captions = decoded.captions,
             )
         }
+
+        return GeminiStructuredPayload(
+            sceneContext = "Visual analysis complete",
+            captions = MemePromptBuilder.parseBatchOutput(text, maxCount = 5),
+        )
     }
 }
 
@@ -171,8 +209,31 @@ class GeminiVisionClient(
             })
             put("generationConfig", buildJsonObject {
                 put("temperature", JsonPrimitive(0.85))
-                put("maxOutputTokens", JsonPrimitive(512))
+                put("maxOutputTokens", JsonPrimitive(2048))
                 put("responseMimeType", JsonPrimitive("application/json"))
+                if (prefs.modelName.startsWith("gemini-3")) {
+                    put("thinkingConfig", buildJsonObject {
+                        put("thinkingLevel", JsonPrimitive("low"))
+                    })
+                }
+                put("responseSchema", buildJsonObject {
+                    put("type", JsonPrimitive("OBJECT"))
+                    put("properties", buildJsonObject {
+                        put("sceneContext", buildJsonObject {
+                            put("type", JsonPrimitive("STRING"))
+                        })
+                        put("captions", buildJsonObject {
+                            put("type", JsonPrimitive("ARRAY"))
+                            put("items", buildJsonObject {
+                                put("type", JsonPrimitive("STRING"))
+                            })
+                        })
+                    })
+                    put("required", buildJsonArray {
+                        add(JsonPrimitive("sceneContext"))
+                        add(JsonPrimitive("captions"))
+                    })
+                })
             })
         }.toString()
 
@@ -211,6 +272,10 @@ class GeminiVisionClient(
                         source = CaptionSource.GEMINI_FLASH_VISION,
                     )
                 }
+
+            if (parsed.sceneContext.isBlank() && suggestions.isEmpty()) {
+                error("Gemini returned an empty analysis. Please try again.")
+            }
 
             GeminiVisionResponse(
                 sceneContext = parsed.sceneContext,
