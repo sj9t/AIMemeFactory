@@ -77,25 +77,25 @@ class ProjectsViewModelTest {
         val vm = ProjectsViewModel(repo, FakeBackupRepo())
 
         vm.uiState.test {
-            val initial = awaitItem()
+            val initial = expectMostRecentItem()
             assertEquals(1, initial.projects.size)
 
             var createdId = ""
             vm.createBlankProject { createdId = it }
-            val afterCreate = awaitItem()
+            val afterCreate = expectMostRecentItem()
             assertEquals("p2", createdId)
             assertEquals(2, afterCreate.projects.size)
 
             vm.renameProject("p1", "Renamed Chai Meme")
-            val afterRename = awaitItem()
+            val afterRename = expectMostRecentItem()
             assertEquals("Renamed Chai Meme", afterRename.projects.first { it.id == "p1" }.title)
 
             vm.openHistory("p1")
-            val withHistory = awaitItem()
+            val withHistory = expectMostRecentItem()
             assertEquals(1, withHistory.historyEntries.size)
 
             vm.deleteProject("p2")
-            val afterDelete = awaitItem()
+            val afterDelete = expectMostRecentItem()
             assertEquals(1, afterDelete.projects.size)
 
             cancelAndIgnoreRemainingEvents()

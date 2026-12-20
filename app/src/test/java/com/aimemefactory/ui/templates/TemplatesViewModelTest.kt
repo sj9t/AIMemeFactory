@@ -76,19 +76,19 @@ class TemplatesViewModelTest {
         val vm = TemplatesViewModel(templateRepo, NoOpProjectRepo())
 
         vm.uiState.test {
-            val initial = awaitItem()
+            val initial = expectMostRecentItem()
             assertEquals(2, initial.templates.size)
 
             vm.setQuery("chai")
-            val searched = awaitItem()
+            val searched = expectMostRecentItem()
             assertEquals(1, searched.templates.size)
             assertEquals("Desi Chai Card", searched.templates.first().title)
 
             vm.setQuery("")
-            awaitItem()
+            expectMostRecentItem()
 
             vm.toggleFavoritesOnly()
-            val favs = awaitItem()
+            val favs = expectMostRecentItem()
             assertEquals(1, favs.templates.size)
             assertTrue(favs.templates.first().isFavorite)
 
