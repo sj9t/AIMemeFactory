@@ -302,13 +302,16 @@ class VideoStudioViewModel(
         val uri = state.sourceUri ?: return
 
         viewModelScope.launch {
+            val modelStatus = modelManager?.status?.value
             _uiState.update {
                 it.copy(
                     isGeneratingAi = true,
-                    streamingPreview = if (modelManager?.status?.value?.lifecycleState == ModelLifecycleState.LOADED) {
-                        "Scanning frame & warming up Qwen2.5-1.5B..."
-                    } else {
-                        "Scanning frame & generating captions..."
+                    streamingPreview = when {
+                        modelStatus?.isVisionModelLoaded == true ->
+                            "Encoding video frame offline (Vision AI)..."
+                        modelStatus?.lifecycleState == ModelLifecycleState.LOADED ->
+                            "Scanning frame & warming up offline model..."
+                        else -> "Scanning frame & generating captions..."
                     },
                     aiSuggestions = emptyList(),
                     geminiSceneContext = null,
@@ -318,40 +321,41 @@ class VideoStudioViewModel(
                 videoProcessor.extractSampleFrames(uri, state.trimStartMs, state.trimEndMs, count = 1)
             }.getOrDefault(emptyList())
 
-            val analysis = try {
+            try {
                 val midFrame = frames.firstOrNull()
-                if (midFrame != null) generator.analyzeBitmap(midFrame) else ImageAnalysisResult()
+                val analysis = if (midFrame != null) generator.analyzeBitmap(midFrame) else ImageAnalysisResult()
+
+                runCatching {
+                    generator.generateBatch(
+                        analysis = analysis,
+                        language = state.aiLanguage,
+                        mood = state.aiMood,
+                        userTopic = state.aiTopicHint,
+                        batchCount = 5,
+                        imageBitmap = midFrame,
+                        onStreamUpdate = { partial ->
+                            _uiState.update { it.copy(streamingPreview = partial) }
+                        },
+                    )
+                }.onSuccess { suggestions ->
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingAi = false,
+                            streamingPreview = "",
+                            aiSuggestions = suggestions,
+                        )
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingAi = false,
+                            streamingPreview = "",
+                            statusMessage = "AI caption error: ${err.message}",
+                        )
+                    }
+                }
             } finally {
                 frames.forEach { it.recycle() }
-            }
-
-            runCatching {
-                generator.generateBatch(
-                    analysis = analysis,
-                    language = state.aiLanguage,
-                    mood = state.aiMood,
-                    userTopic = state.aiTopicHint,
-                    batchCount = 5,
-                    onStreamUpdate = { partial ->
-                        _uiState.update { it.copy(streamingPreview = partial) }
-                    },
-                )
-            }.onSuccess { suggestions ->
-                _uiState.update {
-                    it.copy(
-                        isGeneratingAi = false,
-                        streamingPreview = "",
-                        aiSuggestions = suggestions,
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isGeneratingAi = false,
-                        streamingPreview = "",
-                        statusMessage = "AI caption error: ${err.message}",
-                    )
-                }
             }
         }
     }

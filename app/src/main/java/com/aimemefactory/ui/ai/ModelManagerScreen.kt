@@ -131,21 +131,21 @@ fun ModelManagerScreen(
                 }
             }
 
-            // Language capability honesty notice
+            // Vision vs Text capability honesty notice
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Qwen2.5-1.5B-Instruct (Apache-2.0)", style = MaterialTheme.typography.titleMedium)
+                    Text("Offline Vision (VLM) vs Text-Only Models (Apache-2.0)", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Strong at English punchlines. Note: 1.5B models are noticeably weaker at Hindi (Devanagari) and Hinglish grammar—automatic offline fallbacks are active when needed.",
+                        "Vision models (SmolVLM-500M / Qwen2-VL-2B) include a multimodal projector so the AI actually sees your photo offline. Text-only Qwen2.5-1.5B only sees OCR & coarse tags. Compact models remain weaker at Hindi/Hinglish grammar than Gemini Online.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
 
-            Text("Select Quantization", style = MaterialTheme.typography.titleMedium)
+            Text("Select Offline Model", style = MaterialTheme.typography.titleMedium)
 
             ModelQuantization.entries.forEach { quant ->
                 val isSelected = status.selectedQuantization == quant

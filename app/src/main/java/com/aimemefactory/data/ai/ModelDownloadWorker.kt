@@ -20,14 +20,21 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Resumable WorkManager worker that downloads a quantized Qwen2.5-1.5B GGUF file into
- * `filesDir/models/`, checks free storage, supports HTTP Range resume via `.part` files,
- * and verifies SHA-256 before finalizing.
+ * Resumable WorkManager worker that downloads a quantized GGUF model (and its `mmproj`
+ * multimodal projector when `quant.isVisionModel` is true) into `filesDir/models/`, checks
+ * free storage, supports HTTP Range resume via `.part` files, and verifies SHA-256 checksums.
  */
 class ModelDownloadWorker(
     appContext: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
+
+    private data class ArtifactSpec(
+        val url: String,
+        val fileName: String,
+        val expectedBytes: Long,
+        val sha256: String,
+    )
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val quantId = inputData.getString(KEY_QUANT_ID) ?: return@withContext Result.failure(
@@ -40,59 +47,100 @@ class ModelDownloadWorker(
         setForeground(createForegroundInfo(quant.displayName, 0))
 
         val modelsDir = File(applicationContext.filesDir, "models").apply { mkdirs() }
-        val finalFile = File(modelsDir, quant.fileName)
-        val partFile = File(modelsDir, "${quant.fileName}.part")
-
-        if (finalFile.exists()) {
-            if (ChecksumVerifier.verifySha256(finalFile, quant.sha256)) {
-                return@withContext Result.success(
-                    workDataOf(
-                        KEY_QUANT_ID to quant.id,
-                        KEY_STATE to STATE_READY,
-                        KEY_PROGRESS to 100,
+        val artifacts = buildList {
+            add(ArtifactSpec(quant.downloadUrl, quant.fileName, quant.expectedSizeBytes, quant.sha256))
+            if (quant.isVisionModel) {
+                add(
+                    ArtifactSpec(
+                        url = quant.mmprojDownloadUrl!!,
+                        fileName = quant.mmprojFileName!!,
+                        expectedBytes = quant.mmprojExpectedSizeBytes,
+                        sha256 = quant.mmprojSha256!!,
                     ),
                 )
-            } else {
-                finalFile.delete()
             }
         }
 
-        // Verify free storage before starting or resuming
-        val existingPartBytes = if (partFile.exists()) partFile.length() else 0L
-        val remainingNeeded = (quant.expectedSizeBytes - existingPartBytes).coerceAtLeast(0L)
+        // Check combined free storage needed for any unfinalized files
+        var neededBytes = 0L
+        artifacts.forEach { spec ->
+            val finalFile = File(modelsDir, spec.fileName)
+            val partFile = File(modelsDir, "${spec.fileName}.part")
+            if (finalFile.exists() && ChecksumVerifier.verifySha256(finalFile, spec.sha256)) {
+                return@forEach
+            }
+            val partLen = if (partFile.exists()) partFile.length() else 0L
+            neededBytes += (spec.expectedBytes - partLen).coerceAtLeast(0L)
+        }
         val availableBytes = StatFs(modelsDir.absolutePath).availableBytes
-        if (availableBytes < remainingNeeded + SAFETY_MARGIN_BYTES) {
+        if (availableBytes < neededBytes + SAFETY_MARGIN_BYTES) {
             return@withContext Result.failure(
-                workDataOf(
-                    KEY_ERROR to "Not enough storage. Need ${(remainingNeeded / (1024 * 1024))} MB free.",
-                ),
+                workDataOf(KEY_ERROR to "Not enough storage. Need ${(neededBytes / (1024 * 1024))} MB free."),
             )
         }
 
+        val totalExpectedBytes = quant.totalExpectedBytes
+        var completedPrefixBytes = 0L
+
+        for (spec in artifacts) {
+            val outcome = downloadAndVerifyArtifact(
+                quant = quant,
+                spec = spec,
+                modelsDir = modelsDir,
+                completedPrefixBytes = completedPrefixBytes,
+                totalExpectedBytes = totalExpectedBytes,
+            )
+            if (outcome != null) {
+                return@withContext outcome
+            }
+            completedPrefixBytes += spec.expectedBytes
+        }
+
+        Result.success(
+            workDataOf(
+                KEY_QUANT_ID to quant.id,
+                KEY_STATE to STATE_READY,
+                KEY_PROGRESS to 100,
+            ),
+        )
+    }
+
+    /**
+     * Returns null when the artifact is downloaded and verified cleanly, or a non-null WorkManager
+     * [Result] when cancelled, retrying, or failed.
+     */
+    private suspend fun downloadAndVerifyArtifact(
+        quant: ModelQuantization,
+        spec: ArtifactSpec,
+        modelsDir: File,
+        completedPrefixBytes: Long,
+        totalExpectedBytes: Long,
+    ): Result? {
+        val finalFile = File(modelsDir, spec.fileName)
+        val partFile = File(modelsDir, "${spec.fileName}.part")
+
+        if (finalFile.exists()) {
+            if (ChecksumVerifier.verifySha256(finalFile, spec.sha256)) {
+                return null
+            }
+            finalFile.delete()
+        }
+
+        val existingPartBytes = if (partFile.exists()) partFile.length() else 0L
         var connection: HttpURLConnection? = null
         try {
-            connection = openFollowingRedirects(quant.downloadUrl, existingPartBytes)
+            connection = openFollowingRedirects(spec.url, existingPartBytes)
             val code = connection.responseCode
 
             val resumeAccepted = code == HttpURLConnection.HTTP_PARTIAL && existingPartBytes > 0L
             if (!resumeAccepted && code !in 200..299) {
                 if (code == 416 && partFile.exists()) {
-                    // Existing .part is >= server length; verify or restart
                     partFile.delete()
                 }
-                return@withContext Result.retry()
+                return Result.retry()
             }
 
-            var downloaded = if (resumeAccepted) existingPartBytes else 0L
-            val contentLength = connection.contentLengthLong
-            val totalBytes = if (resumeAccepted && contentLength > 0L) {
-                downloaded + contentLength
-            } else if (contentLength > 0L) {
-                contentLength
-            } else {
-                quant.expectedSizeBytes
-            }
-
+            var fileDownloaded = if (resumeAccepted) existingPartBytes else 0L
             val buffer = ByteArray(64 * 1024)
             var lastNotifyMs = 0L
 
@@ -100,24 +148,25 @@ class ModelDownloadWorker(
                 FileOutputStream(partFile, resumeAccepted).use { output ->
                     while (true) {
                         if (isStopped) {
-                            return@withContext Result.failure(workDataOf(KEY_ERROR to "Download cancelled"))
+                            return Result.failure(workDataOf(KEY_ERROR to "Download cancelled"))
                         }
                         val read = input.read(buffer)
                         if (read <= 0) break
                         output.write(buffer, 0, read)
-                        downloaded += read
+                        fileDownloaded += read
 
                         val now = System.currentTimeMillis()
                         if (now - lastNotifyMs >= 450L) {
                             lastNotifyMs = now
-                            val pct = ((downloaded * 100L) / totalBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 99)
+                            val combined = completedPrefixBytes + fileDownloaded
+                            val pct = ((combined * 100L) / totalExpectedBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 99)
                             setProgress(
                                 workDataOf(
                                     KEY_QUANT_ID to quant.id,
                                     KEY_STATE to STATE_DOWNLOADING,
                                     KEY_PROGRESS to pct,
-                                    KEY_DOWNLOADED_BYTES to downloaded,
-                                    KEY_TOTAL_BYTES to totalBytes,
+                                    KEY_DOWNLOADED_BYTES to combined,
+                                    KEY_TOTAL_BYTES to totalExpectedBytes,
                                 ),
                             )
                             setForeground(createForegroundInfo(quant.displayName, pct))
@@ -126,21 +175,23 @@ class ModelDownloadWorker(
                 }
             }
 
+            val combinedDone = completedPrefixBytes + fileDownloaded
+            val verifyPct = ((combinedDone * 100L) / totalExpectedBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
             setProgress(
                 workDataOf(
                     KEY_QUANT_ID to quant.id,
                     KEY_STATE to STATE_VERIFYING,
-                    KEY_PROGRESS to 100,
-                    KEY_DOWNLOADED_BYTES to downloaded,
-                    KEY_TOTAL_BYTES to totalBytes,
+                    KEY_PROGRESS to verifyPct,
+                    KEY_DOWNLOADED_BYTES to combinedDone,
+                    KEY_TOTAL_BYTES to totalExpectedBytes,
                 ),
             )
-            setForeground(createForegroundInfo("Verifying SHA-256...", 100))
+            setForeground(createForegroundInfo("Verifying ${spec.fileName}...", verifyPct))
 
-            if (!ChecksumVerifier.verifySha256(partFile, quant.sha256)) {
+            if (!ChecksumVerifier.verifySha256(partFile, spec.sha256)) {
                 partFile.delete()
-                return@withContext Result.failure(
-                    workDataOf(KEY_ERROR to "SHA-256 checksum mismatch; deleted corrupted download."),
+                return Result.failure(
+                    workDataOf(KEY_ERROR to "SHA-256 mismatch for ${spec.fileName}; deleted corrupted download."),
                 )
             }
 
@@ -149,16 +200,9 @@ class ModelDownloadWorker(
                 partFile.copyTo(finalFile, overwrite = true)
                 partFile.delete()
             }
-
-            Result.success(
-                workDataOf(
-                    KEY_QUANT_ID to quant.id,
-                    KEY_STATE to STATE_READY,
-                    KEY_PROGRESS to 100,
-                ),
-            )
+            return null
         } catch (t: Throwable) {
-            if (runAttemptCount < 3 && !isStopped) {
+            return if (runAttemptCount < 3 && !isStopped) {
                 Result.retry()
             } else {
                 Result.failure(workDataOf(KEY_ERROR to (t.message ?: "Download failed")))

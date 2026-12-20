@@ -37,10 +37,14 @@ class ModelManagerImpl(
     private val workManager = WorkManager.getInstance(context.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _status = MutableStateFlow(ModelManagerStatus())
+    private val _status = MutableStateFlow(ModelManagerStatus(selectedQuantization = ModelQuantization.SMOLVLM_500M_Q8_0))
     override val status: StateFlow<ModelManagerStatus> = _status.asStateFlow()
 
     init {
+        val downloaded = scanDownloadedQuantizations()
+        if (ModelQuantization.SMOLVLM_500M_Q8_0 !in downloaded && downloaded.isNotEmpty()) {
+            _status.update { it.copy(selectedQuantization = downloaded.first()) }
+        }
         refreshStatus()
         observeWorkProgress()
     }
@@ -65,6 +69,7 @@ class ModelManagerImpl(
                 downloadedQuantizations = downloaded,
                 lifecycleState = derivedState,
                 isCompiledWithLlama = llmEngine.isCompiledWithLlama,
+                isVisionModelLoaded = llmEngine.isVisionLoaded,
                 deviceResources = resources,
             )
         }
@@ -121,6 +126,12 @@ class ModelManagerImpl(
         val quant = _status.value.selectedQuantization
         val path = getDownloadedModelPath(quant)
             ?: return Result.failure(IllegalStateException("${quant.displayName} is not downloaded yet."))
+        val mmprojPath = if (quant.isVisionModel) {
+            getDownloadedMmprojPath(quant)
+                ?: return Result.failure(IllegalStateException("${quant.displayName} vision projector is not downloaded yet."))
+        } else {
+            null
+        }
 
         val resources = resourceMonitor.snapshot()
         if (resources.isLowMemorySystem || resources.availableRamMb < 650L) {
@@ -130,11 +141,12 @@ class ModelManagerImpl(
         }
 
         _status.update { it.copy(lifecycleState = ModelLifecycleState.LOADING, errorMessage = null) }
-        val result = llmEngine.loadModel(path)
+        val result = llmEngine.loadModel(path, mmprojPath)
         result.onSuccess {
             _status.update {
                 it.copy(
                     lifecycleState = ModelLifecycleState.LOADED,
+                    isVisionModelLoaded = llmEngine.isVisionLoaded,
                     deviceResources = resourceMonitor.snapshot(),
                     errorMessage = null,
                 )
@@ -143,6 +155,7 @@ class ModelManagerImpl(
             _status.update {
                 it.copy(
                     lifecycleState = ModelLifecycleState.ERROR,
+                    isVisionModelLoaded = false,
                     errorMessage = err.message ?: "Failed to load model",
                 )
             }
@@ -152,7 +165,7 @@ class ModelManagerImpl(
 
     override suspend fun unloadModel() {
         llmEngine.unloadModel()
-        _status.update { it.copy(lifecycleState = ModelLifecycleState.READY_UNLOADED) }
+        _status.update { it.copy(lifecycleState = ModelLifecycleState.READY_UNLOADED, isVisionModelLoaded = false) }
         refreshStatus()
     }
 
@@ -163,7 +176,11 @@ class ModelManagerImpl(
         val dir = resourceMonitor.modelsDir
         File(dir, quantization.fileName).delete()
         File(dir, "${quantization.fileName}.part").delete()
-        _status.update { it.copy(errorMessage = null) }
+        quantization.mmprojFileName?.let { mmName ->
+            File(dir, mmName).delete()
+            File(dir, "$mmName.part").delete()
+        }
+        _status.update { it.copy(errorMessage = null, isVisionModelLoaded = llmEngine.isVisionLoaded) }
         refreshStatus()
     }
 
@@ -172,11 +189,24 @@ class ModelManagerImpl(
         return if (file.exists() && file.length() > 0L) file.absolutePath else null
     }
 
+    override fun getDownloadedMmprojPath(quantization: ModelQuantization): String? {
+        val mmName = quantization.mmprojFileName ?: return null
+        val file = File(resourceMonitor.modelsDir, mmName)
+        return if (file.exists() && file.length() > 0L) file.absolutePath else null
+    }
+
     private fun scanDownloadedQuantizations(): Set<ModelQuantization> {
         val dir = resourceMonitor.modelsDir
         return ModelQuantization.entries.filter { q ->
-            val file = File(dir, q.fileName)
-            file.exists() && file.length() == q.expectedSizeBytes
+            val modelFile = File(dir, q.fileName)
+            val modelReady = modelFile.exists() && modelFile.length() == q.expectedSizeBytes
+            val mmprojReady = if (q.isVisionModel) {
+                val mmFile = File(dir, q.mmprojFileName!!)
+                mmFile.exists() && mmFile.length() == q.mmprojExpectedSizeBytes
+            } else {
+                true
+            }
+            modelReady && mmprojReady
         }.toSet()
     }
 

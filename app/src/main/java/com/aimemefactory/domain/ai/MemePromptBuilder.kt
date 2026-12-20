@@ -7,6 +7,54 @@ package com.aimemefactory.domain.ai
  */
 object MemePromptBuilder {
 
+    data class VisionPromptParts(
+        val systemPrompt: String,
+        val userPrompt: String,
+    )
+
+    /**
+     * Builds multimodal prompt parts containing the `mtmd` media marker (`<__media__>`)
+     * for offline vision-language models (SmolVLM / Qwen2-VL).
+     */
+    fun buildVisionPromptParts(
+        analysis: ImageAnalysisResult,
+        language: CaptionLanguage,
+        mood: CaptionStyleMood,
+        userTopic: String,
+        batchCount: Int = 5,
+    ): VisionPromptParts {
+        val safeCount = batchCount.coerceIn(2, 6)
+        val ocrSection = if (analysis.fullOcrText.isBlank()) "None" else analysis.fullOcrText
+        val topicLine = if (userTopic.isBlank()) "Invent relatable meme angles directly from what you see in this image" else userTopic.trim()
+
+        val languageGuidance = when (language) {
+            CaptionLanguage.ENGLISH ->
+                "Write in crisp, funny English meme style. Max 12 words per caption."
+            CaptionLanguage.HINGLISH ->
+                "Write in casual Roman Hinglish (Hindi words in English letters mixed with English). Max 12 words each."
+            CaptionLanguage.HINDI_DEVANAGARI ->
+                "Write short Hindi meme captions in Devanagari script. Max 10 words each."
+        }
+
+        val systemPrompt = buildString {
+            append("You are a sharp meme caption writer looking directly at an image. ")
+            append("Look closely at the characters, facial expressions, mood, lighting, and action in the picture. ")
+            append("Write $safeCount short, funny meme captions directly reacting to what is happening in the image. ")
+            append("Tone: ${mood.instructionHint}. ")
+            append(languageGuidance)
+            append(" Output ONLY a numbered list 1..$safeCount with no intro, no explanations, and no hashtags.")
+        }
+
+        val userPrompt = buildString {
+            appendLine("<__media__>")
+            appendLine("Visible text in image: $ocrSection")
+            appendLine("Focus / topic hint: $topicLine")
+            append("Write $safeCount distinct meme captions matching this exact image:")
+        }
+
+        return VisionPromptParts(systemPrompt = systemPrompt, userPrompt = userPrompt)
+    }
+
     fun buildBatchPrompt(
         analysis: ImageAnalysisResult,
         language: CaptionLanguage,
@@ -79,6 +127,7 @@ object MemePromptBuilder {
         return raw
             .replace("<|im_end|>", "")
             .replace("<|endoftext|>", "")
+            .replace("<end_of_utterance>", "")
             .lines()
             .map { it.replace(linePrefixRegex, "").replace(hashtagRegex, "").trim() }
             .map { it.replace(quoteTrimRegex, "").trim() }

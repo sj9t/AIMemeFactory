@@ -869,12 +869,13 @@ private fun AiToolPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val isLoaded = state.modelStatus.lifecycleState == ModelLifecycleState.LOADED
+            val offlineLabel = when {
+                isLoaded && state.modelStatus.isVisionModelLoaded -> "Offline Vision AI Loaded"
+                isLoaded -> "Offline Text AI Loaded"
+                else -> "Offline: Smart Fallback"
+            }
             Text(
-                text = if (isLoaded) {
-                    "Offline: Qwen2.5-1.5B Loaded • Online: Gemini ${if (state.geminiPreferences.hasApiKey) "Ready" else "Opt-In"}"
-                } else {
-                    "Offline: Smart Fallback • Online: Gemini Flash"
-                },
+                text = "$offlineLabel • Online: Gemini ${if (state.geminiPreferences.hasApiKey) "Ready" else "Opt-In"}",
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isLoaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

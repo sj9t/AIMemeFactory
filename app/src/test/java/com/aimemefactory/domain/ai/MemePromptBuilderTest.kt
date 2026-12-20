@@ -67,4 +67,30 @@ class MemePromptBuilderTest {
         assertEquals(4, captions.size)
         assertTrue(captions.all { MemePromptBuilder.hasDevanagariScript(it) })
     }
+
+    @Test
+    fun `buildVisionPromptParts includes mtmd media marker and strips end_of_utterance`() {
+        val parts = MemePromptBuilder.buildVisionPromptParts(
+            analysis = ImageAnalysisResult(),
+            language = CaptionLanguage.HINGLISH,
+            mood = CaptionStyleMood.SARCASTIC,
+            userTopic = "exam night",
+            batchCount = 5,
+        )
+        assertTrue(parts.userPrompt.contains("<__media__>"))
+        assertTrue(parts.userPrompt.contains("exam night"))
+        assertTrue(parts.systemPrompt.contains("looking directly at an image"))
+
+        val parsed = MemePromptBuilder.parseBatchOutput(
+            "1. Neend gayab aur syllabus baaki hai\n2. Subah dekha jayega<end_of_utterance>",
+            maxCount = 5,
+        )
+        assertEquals(
+            listOf(
+                "Neend gayab aur syllabus baaki hai",
+                "Subah dekha jayega",
+            ),
+            parsed,
+        )
+    }
 }

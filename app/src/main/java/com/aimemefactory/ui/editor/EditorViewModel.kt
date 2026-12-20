@@ -572,13 +572,16 @@ class EditorViewModel(
         val generator = captionGenerator ?: return
         val state = _uiState.value
         viewModelScope.launch {
+            val modelStatus = modelManager?.status?.value
             _uiState.update {
                 it.copy(
                     isGeneratingCaptions = true,
-                    streamingPreview = if (!preferFallback && modelManager?.status?.value?.lifecycleState == com.aimemefactory.domain.ai.ModelLifecycleState.LOADED) {
-                        "Warming up Qwen2.5-1.5B on CPU..."
-                    } else {
-                        "Generating captions..."
+                    streamingPreview = when {
+                        !preferFallback && modelStatus?.isVisionModelLoaded == true ->
+                            "Encoding image & thinking offline (Vision AI)..."
+                        !preferFallback && modelStatus?.lifecycleState == com.aimemefactory.domain.ai.ModelLifecycleState.LOADED ->
+                            "Warming up ${modelStatus.selectedQuantization.displayName} on CPU..."
+                        else -> "Generating captions..."
                     },
                     generatedCaptions = emptyList(),
                 )
@@ -597,6 +600,7 @@ class EditorViewModel(
                     userTopic = state.aiTopicHint,
                     batchCount = 5,
                     preferFallback = preferFallback,
+                    document = state.document,
                     onStreamUpdate = { partial ->
                         _uiState.update { it.copy(streamingPreview = partial) }
                     },

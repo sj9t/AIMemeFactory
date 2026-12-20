@@ -20,7 +20,10 @@ enum class CaptionStyleMood(val label: String, val instructionHint: String) {
 }
 
 /**
- * Verified Hugging Face GGUF quantizations from `Qwen/Qwen2.5-1.5B-Instruct-GGUF` (Apache-2.0).
+ * Verified Hugging Face GGUF models & quantizations (all Apache-2.0):
+ * - Multimodal Vision-Language Models (`isVisionModel == true`): download both the base GGUF and
+ *   its `mmproj` projector so `llama.cpp` `libmtmd` sees actual image pixels offline.
+ * - Text-only Qwen2.5-1.5B options (`isVisionModel == false`): rely on OCR + ML Kit tags.
  */
 enum class ModelQuantization(
     val id: String,
@@ -30,40 +33,85 @@ enum class ModelQuantization(
     val sha256: String,
     val minRecommendedFreeRamMb: Long,
     val summary: String,
+    val repoBaseUrl: String,
+    val licenseName: String,
+    val mmprojFileName: String? = null,
+    val mmprojExpectedSizeBytes: Long = 0L,
+    val mmprojSha256: String? = null,
 ) {
+    SMOLVLM_500M_Q8_0(
+        id = "smolvlm_500m_q8_0",
+        displayName = "SmolVLM-500M Vision (Recommended)",
+        fileName = "SmolVLM-500M-Instruct-Q8_0.gguf",
+        expectedSizeBytes = 436_806_912L,
+        sha256 = "9d4612de6a42214499e301494a3ecc2be0abdd9de44e663bda63f1152fad1bf4",
+        minRecommendedFreeRamMb = 900L,
+        summary = "~520 MB total (Model + Vision Projector) • Sees real pixels on 8 GB RAM phones",
+        repoBaseUrl = "https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF/resolve/main",
+        licenseName = "Apache-2.0 (HuggingFaceTB/SmolVLM-500M-Instruct)",
+        mmprojFileName = "mmproj-SmolVLM-500M-Instruct-Q8_0.gguf",
+        mmprojExpectedSizeBytes = 108_783_360L,
+        mmprojSha256 = "d1eb8b6b23979205fdf63703ed10f788131a3f812c7b1f72e0119d5d81295150",
+    ),
+    QWEN2_VL_2B_Q4_K_M(
+        id = "qwen2_vl_2b_q4_k_m",
+        displayName = "Qwen2-VL-2B Vision (High Quality)",
+        fileName = "Qwen2-VL-2B-Instruct-Q4_K_M.gguf",
+        expectedSizeBytes = 986_046_944L,
+        sha256 = "5745685d2e607a82a0696c1118e56a2a1ae0901da450fd9cd4f161c6b62867d7",
+        minRecommendedFreeRamMb = 1_750L,
+        summary = "~1.58 GB total (Model + Vision Projector) • Better scene & Hinglish nuance; needs more free RAM",
+        repoBaseUrl = "https://huggingface.co/ggml-org/Qwen2-VL-2B-Instruct-GGUF/resolve/main",
+        licenseName = "Apache-2.0 (Qwen/Qwen2-VL-2B-Instruct)",
+        mmprojFileName = "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf",
+        mmprojExpectedSizeBytes = 709_883_360L,
+        mmprojSha256 = "a0ad91f00a7a80dcf84d719a61b00ee2e07b71794f4ee2dfa81a254621a8c418",
+    ),
     Q4_K_M(
         id = "q4_k_m",
-        displayName = "Q4_K_M (Recommended)",
+        displayName = "Qwen2.5-1.5B Q4_K_M (Text-Only)",
         fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
         expectedSizeBytes = 1_117_320_736L,
         sha256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
         minRecommendedFreeRamMb = 1_200L,
-        summary = "~1.04 GB • Best caption quality for 8 GB RAM devices",
+        summary = "~1.04 GB • Text-only LLM (uses OCR/tags, cannot see image pixels)",
+        repoBaseUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main",
+        licenseName = "Apache-2.0 (Qwen2.5-1.5B-Instruct)",
     ),
     Q3_K_M(
         id = "q3_k_m",
-        displayName = "Q3_K_M (Compact)",
+        displayName = "Qwen2.5-1.5B Q3_K_M (Text-Only Compact)",
         fileName = "qwen2.5-1.5b-instruct-q3_k_m.gguf",
         expectedSizeBytes = 924_455_968L,
         sha256 = "58cb5c05ecef48e82961f1a2be6544145ea26136f69dddda4bbbd092f0e4b993",
         minRecommendedFreeRamMb = 1_000L,
-        summary = "~882 MB • Balanced storage & memory footprint",
+        summary = "~882 MB • Text-only compact LLM",
+        repoBaseUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main",
+        licenseName = "Apache-2.0 (Qwen2.5-1.5B-Instruct)",
     ),
     Q2_K(
         id = "q2_k",
-        displayName = "Q2_K (Low-RAM Fallback)",
+        displayName = "Qwen2.5-1.5B Q2_K (Text-Only Low-RAM)",
         fileName = "qwen2.5-1.5b-instruct-q2_k.gguf",
         expectedSizeBytes = 752_880_160L,
         sha256 = "5ede348e91ce1e7a330926ec5b202c27b864d065149dc463257fde1f98865b3a",
         minRecommendedFreeRamMb = 800L,
-        summary = "~718 MB • Smallest RAM footprint; lower fluency",
+        summary = "~718 MB • Smallest text-only footprint",
+        repoBaseUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main",
+        licenseName = "Apache-2.0 (Qwen2.5-1.5B-Instruct)",
     );
 
-    val downloadUrl: String
-        get() = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/$fileName?download=true"
+    val isVisionModel: Boolean
+        get() = mmprojFileName != null && mmprojSha256 != null && mmprojExpectedSizeBytes > 0L
 
-    val licenseName: String
-        get() = "Apache-2.0 (Qwen2.5-1.5B-Instruct)"
+    val totalExpectedBytes: Long
+        get() = expectedSizeBytes + mmprojExpectedSizeBytes
+
+    val downloadUrl: String
+        get() = "$repoBaseUrl/$fileName?download=true"
+
+    val mmprojDownloadUrl: String?
+        get() = mmprojFileName?.let { "$repoBaseUrl/$it?download=true" }
 }
 
 data class NormalizedBox(
@@ -136,11 +184,13 @@ data class ModelManagerStatus(
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val isCompiledWithLlama: Boolean = false,
+    val isVisionModelLoaded: Boolean = false,
     val deviceResources: DeviceMemoryStatus = DeviceMemoryStatus(0L, 0L, false, 0L),
     val errorMessage: String? = null,
 )
 
 enum class CaptionSource(val label: String) {
+    VISION_LOCAL("Offline Vision AI"),
     QWEN_LOCAL("Qwen2.5-1.5B Local"),
     LOW_MEM_FALLBACK("Offline Smart Fallback"),
     GEMINI_FLASH_VISION("Gemini Flash Vision (Cloud)"),

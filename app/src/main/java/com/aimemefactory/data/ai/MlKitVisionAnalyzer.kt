@@ -56,6 +56,23 @@ class MlKitVisionAnalyzer(
             analyzeBitmapInternal(bitmap)
         }
 
+    override suspend fun decodeScaledBitmap(document: MemeDocument, maxEdge: Int): Bitmap? =
+        withContext(Dispatchers.IO) {
+            val raw = decodeBaseBitmap(document) ?: return@withContext null
+            val longest = maxOf(raw.width, raw.height)
+            if (longest <= maxEdge || longest <= 0) {
+                return@withContext raw
+            }
+            val scale = maxEdge.toFloat() / longest.toFloat()
+            val targetW = (raw.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (raw.height * scale).toInt().coerceAtLeast(1)
+            val scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true)
+            if (scaled !== raw) {
+                raw.recycle()
+            }
+            scaled
+        }
+
     private suspend fun analyzeBitmapInternal(bitmap: Bitmap): ImageAnalysisResult {
         val w = bitmap.width.toFloat().coerceAtLeast(1f)
         val h = bitmap.height.toFloat().coerceAtLeast(1f)
