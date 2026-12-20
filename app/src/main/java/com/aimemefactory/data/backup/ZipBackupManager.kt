@@ -106,7 +106,7 @@ object BackupArchiveCodec {
                 if (cleanRel.contains("..")) continue
                 val file = File(mediaRootDir, cleanRel)
                 if (!file.exists() || !file.isFile) continue
-                if (!file.canonicalFile.path.startsWith(rootCanonical.path)) continue
+                if (!file.canonicalFile.path.startsWith(rootCanonical.path + File.separator)) continue
 
                 zip.putNextEntry(ZipEntry("$MEDIA_PREFIX$cleanRel"))
                 FileInputStream(file).use { input ->

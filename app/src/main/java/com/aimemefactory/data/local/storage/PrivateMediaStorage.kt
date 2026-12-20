@@ -26,7 +26,10 @@ class PrivateMediaStorage(
         val target = File(mediaRootDir, relativePath)
         val rootCanonical = mediaRootDir.canonicalFile
         val targetCanonical = target.canonicalFile
-        require(targetCanonical.path.startsWith(rootCanonical.path)) {
+        require(
+            targetCanonical == rootCanonical ||
+                targetCanonical.path.startsWith(rootCanonical.path + File.separator),
+        ) {
             "Invalid relative media path: $relativePath"
         }
         return target

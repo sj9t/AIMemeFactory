@@ -92,6 +92,30 @@ class GeminiVisionClient(
         mood: CaptionStyleMood,
         userTopic: String,
     ): GeminiVisionResponse = withContext(Dispatchers.IO) {
+        val bitmap = decodeDocumentBitmap(document)
+            ?: error("No image found on canvas to send to Gemini Flash Vision.")
+        try {
+            analyzeBitmapsAndSuggestCaptions(
+                bitmaps = listOf(bitmap),
+                analysis = analysis,
+                language = language,
+                mood = mood,
+                userTopic = userTopic,
+                maxEdgePx = 1024,
+            )
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    suspend fun analyzeBitmapsAndSuggestCaptions(
+        bitmaps: List<Bitmap>,
+        analysis: ImageAnalysisResult,
+        language: CaptionLanguage,
+        mood: CaptionStyleMood,
+        userTopic: String,
+        maxEdgePx: Int = 720,
+    ): GeminiVisionResponse = withContext(Dispatchers.IO) {
         val prefs = geminiStore.preferences.first()
         require(prefs.isCloudOptedIn) {
             "Cloud AI opt-in is disabled. Please accept the privacy notice first."
@@ -100,8 +124,10 @@ class GeminiVisionClient(
             ?.takeIf { it.isNotBlank() }
             ?: error("No Gemini API key saved. Enter your key in Settings.")
 
-        val base64Jpeg = encodeDownscaledJpeg(document)
-            ?: error("No image found on canvas to send to Gemini Flash Vision.")
+        val encodedFrames = bitmaps.map { encodeBitmapToBase64Jpeg(it, maxEdgePx) }
+        require(encodedFrames.isNotEmpty()) {
+            "No frames available to send to Gemini Flash Vision."
+        }
 
         val modelId = prefs.modelId.ifBlank { GeminiPreferences.DEFAULT_MODEL_ID }
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent"
@@ -112,12 +138,13 @@ class GeminiVisionClient(
             CaptionLanguage.HINDI_DEVANAGARI -> "natural Hindi in Devanagari script"
         }
         val topicLine = userTopic.trim().ifBlank { "auto-detect best meme angle" }
+        val mediaNoun = if (encodedFrames.size > 1) "sequential video clip frames" else "meme/photo image"
 
         val instruction = buildString {
-            append("Analyze this meme/photo image carefully. ")
+            append("Analyze this $mediaNoun carefully. ")
             append("Return ONLY valid JSON with two keys: ")
-            append("{\"sceneContext\": \"1-2 sentence description of expression, objects, and meme vibe\", ")
-            append("\"captions\": [\"5 distinct short punchy meme captions in $langPrompt\"]}. ")
+            append("{\"sceneContext\": \"1-2 sentence description of action, expression, and meme vibe\", ")
+            append("\"captions\": [\"5 distinct short punchy meme captions or subtitle lines in $langPrompt\"]}. ")
             append("Mood: ${mood.label} (${mood.instructionHint}). ")
             append("User topic hint: $topicLine. ")
             append("Keep each caption under 14 words, no hashtags.")
@@ -131,12 +158,14 @@ class GeminiVisionClient(
                         add(buildJsonObject {
                             put("text", JsonPrimitive(instruction))
                         })
-                        add(buildJsonObject {
-                            put("inline_data", buildJsonObject {
-                                put("mime_type", JsonPrimitive("image/jpeg"))
-                                put("data", JsonPrimitive(base64Jpeg))
+                        encodedFrames.forEach { base64Jpeg ->
+                            add(buildJsonObject {
+                                put("inline_data", buildJsonObject {
+                                    put("mime_type", JsonPrimitive("image/jpeg"))
+                                    put("data", JsonPrimitive(base64Jpeg))
+                                })
                             })
-                        })
+                        }
                     })
                 })
             })
@@ -200,8 +229,8 @@ class GeminiVisionClient(
         }.getOrElse { body.take(180) }
     }
 
-    private fun encodeDownscaledJpeg(document: MemeDocument, maxEdge: Int = 1024): String? {
-        val raw = when {
+    private fun decodeDocumentBitmap(document: MemeDocument): Bitmap? {
+        return when {
             document.baseImageRelativePath != null -> {
                 val f = runCatching { mediaStorage.resolveRelativeFile(document.baseImageRelativePath) }.getOrNull()
                 if (f != null && f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
@@ -212,23 +241,21 @@ class GeminiVisionClient(
                 }.getOrNull()
             }
             else -> null
-        } ?: return null
+        }
+    }
 
-        val scaled = try {
-            val maxDim = maxOf(raw.width, raw.height)
-            if (maxDim > maxEdge) {
-                val r = maxEdge.toFloat() / maxDim.toFloat()
-                Bitmap.createScaledBitmap(
-                    raw,
-                    (raw.width * r).toInt().coerceAtLeast(1),
-                    (raw.height * r).toInt().coerceAtLeast(1),
-                    true,
-                )
-            } else {
-                raw
-            }
-        } finally {
-            // recycled below if scaled !== raw
+    private fun encodeBitmapToBase64Jpeg(raw: Bitmap, maxEdge: Int): String {
+        val maxDim = maxOf(raw.width, raw.height)
+        val scaled = if (maxDim > maxEdge) {
+            val r = maxEdge.toFloat() / maxDim.toFloat()
+            Bitmap.createScaledBitmap(
+                raw,
+                (raw.width * r).toInt().coerceAtLeast(1),
+                (raw.height * r).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else {
+            raw
         }
 
         return try {
@@ -237,7 +264,6 @@ class GeminiVisionClient(
             Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
         } finally {
             if (scaled !== raw) scaled.recycle()
-            raw.recycle()
         }
     }
 }

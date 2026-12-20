@@ -45,6 +45,22 @@ class EditorHistoryManagerTest {
     }
 
     @Test
+    fun `default history retains at most 100 document states`() {
+        val manager = EditorHistoryManager(docWithText("0"))
+        for (i in 1..110) {
+            manager.push(docWithText("$i"), "Step $i")
+        }
+
+        assertEquals(100, manager.historyCount)
+        var undoSteps = 0
+        while (manager.undo() != null) {
+            undoSteps++
+        }
+        assertEquals(99, undoSteps)
+        assertEquals("11", (manager.current.layers.first() as MemeLayer.TextLayer).text)
+    }
+
+    @Test
     fun `history respects maxHistorySize bound`() {
         val manager = EditorHistoryManager(docWithText("0"), maxHistorySize = 4)
         for (i in 1..6) {

@@ -1,10 +1,12 @@
 package com.aimemefactory.domain.ai
 
+import android.graphics.Bitmap
 import com.aimemefactory.domain.model.MemeDocument
 import kotlinx.coroutines.flow.StateFlow
 
 interface VisionAnalyzer {
     suspend fun analyzeDocumentImage(document: MemeDocument): ImageAnalysisResult
+    suspend fun analyzeBitmap(bitmap: Bitmap): ImageAnalysisResult = ImageAnalysisResult()
 }
 
 interface LocalLlmEngine {

@@ -203,7 +203,7 @@ class ProjectRepositoryImpl(
                     createdAtEpochMs = now,
                 ),
             )
-            editHistoryDao.pruneOldEntries(updated.id, keepCount = 30)
+            editHistoryDao.pruneOldEntries(updated.id, keepCount = 100)
         }
         return updated
     }

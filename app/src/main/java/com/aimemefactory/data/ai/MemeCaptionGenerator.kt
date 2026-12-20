@@ -1,5 +1,6 @@
 package com.aimemefactory.data.ai
 
+import android.graphics.Bitmap
 import com.aimemefactory.domain.ai.CaptionLanguage
 import com.aimemefactory.domain.ai.CaptionPlacementPlanner
 import com.aimemefactory.domain.ai.CaptionSource
@@ -26,6 +27,9 @@ class MemeCaptionGenerator(
 ) {
     suspend fun analyzeImage(document: MemeDocument): ImageAnalysisResult =
         visionAnalyzer.analyzeDocumentImage(document)
+
+    suspend fun analyzeBitmap(bitmap: Bitmap): ImageAnalysisResult =
+        visionAnalyzer.analyzeBitmap(bitmap)
 
     suspend fun generateBatch(
         analysis: ImageAnalysisResult,

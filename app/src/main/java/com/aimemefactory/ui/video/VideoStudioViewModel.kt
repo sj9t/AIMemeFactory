@@ -4,8 +4,19 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aimemefactory.data.ai.GeminiVisionClient
+import com.aimemefactory.data.ai.MemeCaptionGenerator
+import com.aimemefactory.data.local.datastore.GeminiPreferencesStore
 import com.aimemefactory.data.media.GifExportEngine
 import com.aimemefactory.data.media.Media3VideoProcessor
+import com.aimemefactory.domain.ai.CaptionLanguage
+import com.aimemefactory.domain.ai.CaptionStyleMood
+import com.aimemefactory.domain.ai.CaptionSuggestion
+import com.aimemefactory.domain.ai.GeminiPreferences
+import com.aimemefactory.domain.ai.ImageAnalysisResult
+import com.aimemefactory.domain.ai.MemePromptBuilder
+import com.aimemefactory.domain.ai.ModelManager
+import com.aimemefactory.domain.ai.ModelManagerStatus
 import com.aimemefactory.domain.media.GifExportConfig
 import com.aimemefactory.domain.media.SubtitlePosition
 import com.aimemefactory.domain.media.SubtitleSegment
@@ -35,6 +46,16 @@ data class VideoStudioUiState(
     val lastOutputFile: File? = null,
     val lastOutputMimeType: String = "video/mp4",
     val statusMessage: String? = null,
+    val aiLanguage: CaptionLanguage = CaptionLanguage.ENGLISH,
+    val aiMood: CaptionStyleMood = CaptionStyleMood.WITTY,
+    val aiTopicHint: String = "",
+    val isGeneratingAi: Boolean = false,
+    val streamingPreview: String = "",
+    val aiSuggestions: List<CaptionSuggestion> = emptyList(),
+    val geminiSceneContext: String? = null,
+    val modelStatus: ModelManagerStatus = ModelManagerStatus(),
+    val geminiPreferences: GeminiPreferences = GeminiPreferences(),
+    val showGeminiConsentDialog: Boolean = false,
 ) {
     val selectedSubtitle: SubtitleSegment?
         get() = subtitles.firstOrNull { it.id == selectedSubtitleId }
@@ -44,10 +65,27 @@ class VideoStudioViewModel(
     private val appContext: Context,
     private val videoProcessor: Media3VideoProcessor,
     private val gifExporter: GifExportEngine,
+    private val captionGenerator: MemeCaptionGenerator? = null,
+    private val modelManager: ModelManager? = null,
+    private val geminiVisionClient: GeminiVisionClient? = null,
+    private val geminiStore: GeminiPreferencesStore? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(VideoStudioUiState())
     val uiState: StateFlow<VideoStudioUiState> = _uiState.asStateFlow()
+
+    init {
+        modelManager?.let { mgr ->
+            viewModelScope.launch {
+                mgr.status.collect { st -> _uiState.update { it.copy(modelStatus = st) } }
+            }
+        }
+        geminiStore?.let { store ->
+            viewModelScope.launch {
+                store.preferences.collect { gPrefs -> _uiState.update { it.copy(geminiPreferences = gPrefs) } }
+            }
+        }
+    }
 
     fun loadVideo(uri: Uri) {
         viewModelScope.launch {
@@ -243,5 +281,177 @@ class VideoStudioViewModel(
 
     fun consumeStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun setAiLanguage(language: CaptionLanguage) {
+        _uiState.update { it.copy(aiLanguage = language) }
+    }
+
+    fun setAiMood(mood: CaptionStyleMood) {
+        _uiState.update { it.copy(aiMood = mood) }
+    }
+
+    fun setAiTopicHint(hint: String) {
+        _uiState.update { it.copy(aiTopicHint = hint) }
+    }
+
+    fun generateOfflineAiSubtitles() {
+        val generator = captionGenerator ?: return
+        val state = _uiState.value
+        val uri = state.sourceUri ?: return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isGeneratingAi = true,
+                    streamingPreview = "",
+                    aiSuggestions = emptyList(),
+                    geminiSceneContext = null,
+                )
+            }
+            val frames = runCatching {
+                videoProcessor.extractSampleFrames(uri, state.trimStartMs, state.trimEndMs, count = 1)
+            }.getOrDefault(emptyList())
+
+            val analysis = try {
+                val midFrame = frames.firstOrNull()
+                if (midFrame != null) generator.analyzeBitmap(midFrame) else ImageAnalysisResult()
+            } finally {
+                frames.forEach { it.recycle() }
+            }
+
+            runCatching {
+                generator.generateBatch(
+                    analysis = analysis,
+                    language = state.aiLanguage,
+                    mood = state.aiMood,
+                    userTopic = state.aiTopicHint,
+                    batchCount = 5,
+                    onStreamUpdate = { partial ->
+                        _uiState.update { it.copy(streamingPreview = partial) }
+                    },
+                )
+            }.onSuccess { suggestions ->
+                _uiState.update {
+                    it.copy(
+                        isGeneratingAi = false,
+                        streamingPreview = "",
+                        aiSuggestions = suggestions,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isGeneratingAi = false,
+                        streamingPreview = "",
+                        statusMessage = "AI caption error: ${err.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelAiGeneration() {
+        captionGenerator?.cancelGeneration()
+        _uiState.update { it.copy(isGeneratingAi = false) }
+    }
+
+    fun requestGeminiVideoVision() {
+        val prefs = _uiState.value.geminiPreferences
+        if (!prefs.isCloudOptedIn || !prefs.hasApiKey) {
+            _uiState.update { it.copy(showGeminiConsentDialog = true) }
+            return
+        }
+        runGeminiVideoVision()
+    }
+
+    fun dismissGeminiConsentDialog() {
+        _uiState.update { it.copy(showGeminiConsentDialog = false) }
+    }
+
+    fun acceptGeminiConsentAndRun(apiKeyDraft: String?) {
+        val store = geminiStore ?: return
+        viewModelScope.launch {
+            if (!apiKeyDraft.isNullOrBlank()) {
+                store.saveApiKey(apiKeyDraft)
+            }
+            store.setCloudOptIn(true)
+            _uiState.update { it.copy(showGeminiConsentDialog = false) }
+            runGeminiVideoVision()
+        }
+    }
+
+    private fun runGeminiVideoVision() {
+        val client = geminiVisionClient ?: return
+        val state = _uiState.value
+        val uri = state.sourceUri ?: return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isGeneratingAi = true,
+                    streamingPreview = "Analyzing clip keyframes with Gemini Flash Vision...",
+                    aiSuggestions = emptyList(),
+                )
+            }
+            val frames = runCatching {
+                videoProcessor.extractSampleFrames(uri, state.trimStartMs, state.trimEndMs, count = 3)
+            }.getOrDefault(emptyList())
+
+            try {
+                if (frames.isEmpty()) error("Unable to extract video frames for Gemini")
+                val result = client.analyzeBitmapsAndSuggestCaptions(
+                    bitmaps = frames,
+                    analysis = ImageAnalysisResult(),
+                    language = state.aiLanguage,
+                    mood = state.aiMood,
+                    userTopic = state.aiTopicHint,
+                    maxEdgePx = 720,
+                )
+                _uiState.update {
+                    it.copy(
+                        isGeneratingAi = false,
+                        streamingPreview = "",
+                        geminiSceneContext = result.sceneContext,
+                        aiSuggestions = result.suggestions,
+                    )
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isGeneratingAi = false,
+                        streamingPreview = "",
+                        statusMessage = t.message ?: "Gemini Vision failed",
+                    )
+                }
+            } finally {
+                frames.forEach { it.recycle() }
+            }
+        }
+    }
+
+    fun applyAiSubtitleSuggestion(suggestion: CaptionSuggestion) {
+        val state = _uiState.value
+        val start = state.currentPlaybackMs.coerceIn(state.trimStartMs, state.trimEndMs)
+        val end = (start + 2_500L).coerceAtMost(state.trimEndMs).coerceAtLeast(start + 300L)
+        val fontId = if (MemePromptBuilder.hasDevanagariScript(suggestion.text)) {
+            "mukta_extrabold"
+        } else {
+            TextStyleSpec.DEFAULT_FONT_ID
+        }
+        val cue = SubtitleSegment(
+            id = UUID.randomUUID().toString(),
+            text = suggestion.text,
+            startMs = start,
+            endMs = end,
+            fontId = fontId,
+        )
+        _uiState.update {
+            it.copy(
+                subtitles = it.subtitles + cue,
+                selectedSubtitleId = cue.id,
+                statusMessage = "Added AI subtitle cue at ${start / 1000.0}s",
+            )
+        }
     }
 }

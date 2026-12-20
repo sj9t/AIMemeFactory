@@ -167,6 +167,10 @@ fun AiMemeFactoryRoot(
                             appContext = container.appContext,
                             videoProcessor = container.videoProcessor,
                             gifExporter = container.gifExportEngine,
+                            captionGenerator = container.memeCaptionGenerator,
+                            modelManager = container.modelManager,
+                            geminiVisionClient = container.geminiVisionClient,
+                            geminiStore = container.geminiPreferencesStore,
                         )
                     },
                 )

@@ -52,7 +52,7 @@ interface EditHistoryDao {
         )
         """
     )
-    suspend fun pruneOldEntries(projectId: String, keepCount: Int = 30)
+    suspend fun pruneOldEntries(projectId: String, keepCount: Int = 100)
 }
 
 @Dao

@@ -2,7 +2,7 @@
 
 A free, open-source (**Apache-2.0**), privacy-first Android meme studio built with Kotlin, Jetpack Compose, and Material 3.
 
-> **Current Status:** All 4 phases implemented (Core Editor, On-Device AI, Opt-In Gemini Flash Vision + Media3 Video/GIF Studio, and Feature-Gated Phase 4 Stable Diffusion). Zero ads, zero analytics, and zero accounts; offline except user-triggered GGUF downloads, opt-in Gemini Vision, and opt-in Phase 4 image generation.
+> **Current Status:** Phase 1 core editor, on-device AI, opt-in Gemini/video features, and optional image-generation code are present in this starter repository. They have not yet been stabilized as verified deliverables. This collaboration will complete and stabilize Phase 1 before moving to later phases. Zero ads, zero analytics, and zero accounts are intended.
 
 ---
 

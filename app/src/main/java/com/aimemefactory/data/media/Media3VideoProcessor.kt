@@ -73,6 +73,37 @@ class Media3VideoProcessor(
     }
 
     /**
+     * Extracts up to [count] representative keyframes across `[startMs, endMs]` for AI vision analysis.
+     */
+    suspend fun extractSampleFrames(
+        uri: Uri,
+        startMs: Long,
+        endMs: Long,
+        count: Int = 3,
+    ): List<Bitmap> = withContext(Dispatchers.IO) {
+        val safeStart = startMs.coerceAtLeast(0L)
+        val safeEnd = endMs.coerceAtLeast(safeStart + 200L)
+        val safeCount = count.coerceIn(1, 4)
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            val timestampsMs = if (safeCount == 1) {
+                listOf((safeStart + safeEnd) / 2L)
+            } else {
+                List(safeCount) { i ->
+                    safeStart + ((safeEnd - safeStart) * i) / (safeCount - 1)
+                }
+            }
+            timestampsMs.mapNotNull { tMs ->
+                retriever.getFrameAtTime(tMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: retriever.getFrameAtTime(tMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+            }
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    /**
      * Trims [sourceUri] to `[startMs, endMs]`, overlays any timed [subtitles] using [MemeTextRenderer],
      * and writes an MP4 file into [outputFile].
      */

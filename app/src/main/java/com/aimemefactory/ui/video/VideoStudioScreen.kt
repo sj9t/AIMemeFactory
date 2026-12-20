@@ -23,11 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GifBox
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,18 +49,22 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +73,9 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.aimemefactory.data.rendering.FontRegistry
+import com.aimemefactory.domain.ai.CaptionLanguage
+import com.aimemefactory.domain.ai.CaptionStyleMood
+import com.aimemefactory.domain.ai.ModelLifecycleState
 import com.aimemefactory.domain.media.SubtitlePosition
 import com.aimemefactory.domain.media.SubtitleTimeline
 import kotlinx.coroutines.delay
@@ -266,6 +277,122 @@ fun VideoStudioScreen(
                     valueRange = 0f..maxDur,
                 )
 
+                // AI Subtitle & Caption Generator (Offline + Gemini Online)
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val isLoaded = state.modelStatus.lifecycleState == ModelLifecycleState.LOADED
+                        Text("AI Subtitle & Meme Captions", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (isLoaded) "Offline: Qwen2.5-1.5B Loaded • Online: Gemini Flash"
+                            else "Offline: Smart Fallback / ML Kit • Online: Gemini Flash",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (state.isGeneratingAi) {
+                                OutlinedButton(
+                                    onClick = viewModel::cancelAiGeneration,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Cancel")
+                                }
+                            } else {
+                                Button(
+                                    onClick = viewModel::generateOfflineAiSubtitles,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Offline AI", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = viewModel::requestGeminiVideoVision,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Gemini Online", maxLines = 1)
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            CaptionLanguage.entries.forEach { lang ->
+                                FilterChip(
+                                    selected = state.aiLanguage == lang,
+                                    onClick = { viewModel.setAiLanguage(lang) },
+                                    label = { Text(lang.label) },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            CaptionStyleMood.entries.forEach { mood ->
+                                FilterChip(
+                                    selected = state.aiMood == mood,
+                                    onClick = { viewModel.setAiMood(mood) },
+                                    label = { Text(mood.label) },
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = state.aiTopicHint,
+                            onValueChange = viewModel::setAiTopicHint,
+                            label = { Text("Optional context (e.g. anime edit, Monday, chai)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (state.streamingPreview.isNotBlank()) {
+                            Text(
+                                state.streamingPreview,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        state.geminiSceneContext?.let { ctxText ->
+                            Text(
+                                "Gemini Context: $ctxText",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        state.aiSuggestions.forEach { suggestion ->
+                            Card(
+                                shape = RoundedCornerShape(8.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.applyAiSubtitleSuggestion(suggestion) },
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(suggestion.text, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${suggestion.source.label} • Tap to add cue at ${formatSec(state.currentPlaybackMs)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Subtitles Section
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -418,6 +545,45 @@ fun VideoStudioScreen(
                 }
             }
         }
+    }
+
+    if (state.showGeminiConsentDialog) {
+        var keyDraft by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissGeminiConsentDialog,
+            title = { Text("Gemini Flash Vision (Opt-In)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Privacy Notice: Up to 3 downscaled keyframes (720px JPEG) from your trimmed video range will be sent over HTTPS to Google's Gemini API (${state.geminiPreferences.modelId}) using your personal API key (stored encrypted with Android Keystore).",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (!state.geminiPreferences.hasApiKey) {
+                        OutlinedTextField(
+                            value = keyDraft,
+                            onValueChange = { keyDraft = it },
+                            label = { Text("Enter Google AI Studio API Key") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.acceptGeminiConsentAndRun(keyDraft) },
+                    enabled = state.geminiPreferences.hasApiKey || keyDraft.isNotBlank(),
+                ) {
+                    Text("Opt In & Analyze")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissGeminiConsentDialog) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 
