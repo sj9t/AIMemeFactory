@@ -51,9 +51,9 @@ A free, open-source (**Apache-2.0**), privacy-first Android meme studio built wi
 ## Build Steps (Android Studio)
 
 1. **Prerequisites:**
-   - Android Studio (2026.x supporting **AGP `9.1.1`** & **Gradle `9.3.1`**)
+   - Android Studio (2025.x / 2026.x supporting **AGP `9.0.1`** & **Gradle `9.1.0`**)
    - **JDK 17** (or Android Studio bundled JBR 17+)
-   - **Android SDK:** `compileSdk 37`, `minSdk 26`, `targetSdk 36`
+   - **Android SDK:** `compileSdk 36`, `minSdk 26`, `targetSdk 36`
    - **NDK & CMake (for Phase 2 local LLM):** Android NDK **r27+** (`27.x`) and **CMake 3.22.1+** installed via SDK Manager.
 2. **Fetch `llama.cpp` (for local GGUF inference):**
    ```bash
