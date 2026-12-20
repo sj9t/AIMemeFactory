@@ -74,7 +74,7 @@ class TemplatesViewModel(
     }
 
     fun selectCategory(category: String) {
-        filterParams.update { it.copy(selectedCategory = category) }
+        filterParams.update { it.copy(category = category) }
     }
 
     fun toggleFavoritesOnly() {
