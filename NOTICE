@@ -1,0 +1,47 @@
+AI Meme Factory
+Copyright 2026 AI Meme Factory Contributors
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+===========================================================================
+THIRD-PARTY & ASSET NOTICES
+===========================================================================
+
+1. BUNDLED FONTS (SIL Open Font License 1.1)
+Full license texts are bundled in `app/src/main/assets/licenses/`.
+
+- Mukta (Mukta-ExtraBold.ttf, Mukta-Regular.ttf)
+  Copyright (c) Ek Type — SIL Open Font License 1.1 (Mukta-OFL.txt)
+
+- Poppins (Poppins-ExtraBold.ttf)
+  Copyright (c) Indian Type Foundry — SIL Open Font License 1.1 (Poppins-OFL.txt)
+
+- Kalam (Kalam-Bold.ttf)
+  Copyright (c) Indian Type Foundry — SIL Open Font License 1.1 (Kalam-OFL.txt)
+
+- Hind (Hind-Bold.ttf)
+  Copyright (c) Indian Type Foundry — SIL Open Font License 1.1 (Hind-OFL.txt)
+
+- Rozha One (RozhaOne-Regular.ttf)
+  Copyright (c) Indian Type Foundry — SIL Open Font License 1.1 (RozhaOne-OFL.txt)
+
+- Anton (Anton-Regular.ttf)
+  Copyright (c) Vernon Adams — SIL Open Font License 1.1 (Anton-OFL.txt)
+
+2. BUNDLED TEMPLATES & STICKERS (CC0-1.0)
+- Original template PNGs in `app/src/main/assets/templates/`
+- Original vector stickers in `app/src/main/res/drawable/sticker_*.xml`
+Dedicated to the public domain under CC0 1.0 Universal by AI Meme Factory.
+
+3. ANDROID & AI LIBRARIES / MODELS
+- AndroidX Core, Activity, Lifecycle, Navigation, Room, DataStore, WorkManager,
+  ExifInterface, Media3 (Transformer, Effect, ExoPlayer, UI), Jetpack Compose,
+  Material 3 (Apache License 2.0)
+- Coil 3 (Apache License 2.0)
+- Kotlinx Serialization & Kotlinx Coroutines (Apache License 2.0)
+- Google ML Kit Text Recognition (Devanagari) & Object Detection (Google APIs Terms of Service)
+- Gemini API (optional user-supplied key; subject to Google AI Studio Terms of Service)
+- Hugging Face Inference Router / Automatic1111 WebUI API (optional Phase 4 user-configured endpoints; model licenses such as CreativeML Open RAIL++-M for SDXL apply per selected model)
+- llama.cpp & ggml (MIT License, https://github.com/ggml-org/llama.cpp)
+- Qwen2.5-1.5B-Instruct-GGUF (Apache License 2.0, https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)
+- JUnit 4 (Eclipse Public License 1.0, test only)
+- Cash App Turbine (Apache License 2.0, test only)

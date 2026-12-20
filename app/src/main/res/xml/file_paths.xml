@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="shared_memes"
+        path="shared_memes/" />
+    <cache-path
+        name="shared_backups"
+        path="shared_backups/" />
+    <cache-path
+        name="shared_videos"
+        path="shared_videos/" />
+</paths>

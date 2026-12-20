@@ -1,0 +1,74 @@
+[
+  {
+    "id": "bundled_01",
+    "title": "Classic Top Caption",
+    "category": "Classic",
+    "tags": "classic,header,top caption,relatable,white bar",
+    "assetPath": "templates/tpl_classic_white_header.png",
+    "aspectRatio": 1.0,
+    "license": "CC0-1.0 (AI Meme Factory Original)"
+  },
+  {
+    "id": "bundled_02",
+    "title": "Side-by-Side Comparison",
+    "category": "Comparison",
+    "tags": "compare,vs,two panel,left right,choice",
+    "assetPath": "templates/tpl_two_panel_compare.png",
+    "aspectRatio": 1.0,
+    "license": "CC0-1.0 (AI Meme Factory Original)"
+  },
+  {
+    "id": "bundled_03",
+    "title": "Expectation vs Reality",
+    "category": "Comparison",
+    "tags": "before,after,pehle,ab,expectation,reality,hinglish",
+    "assetPath": "templates/tpl_top_bottom_split.png",
+    "aspectRatio": 1.0,
+    "license": "CC0-1.0 (AI Meme Factory Original)"
+  },
+  {
+    "id": "bundled_04",
+    "title": "4-Panel Story Grid",
+    "category": "Multi-Panel",
+    "tags": "4 panel,grid,comic,story,progression",
+    "assetPath": "templates/tpl_four_panel_grid.png",
+    "aspectRatio": 1.0,
+    "license": "CC0-1.0 (AI Meme Factory Original)"
+  },
+  {
+    "id": "bundled_05",
+    "title": "Breaking Khabar Frame",
+    "category": "Reaction",
+    "tags": "breaking news,khabar,urgent,announcement,news,desi",
+    "assetPath": "templates/tpl_breaking_news.png",
+    "aspectRatio": 1.0,
+    "license": "CC0-1.0 (AI Meme Factory Original)"
+  },
+  {
+    "id": "bundled_06",
+    "title": "Desi Chai & Quote Card",
+    "category": "Desi & Hinglish",
+    "tags": "chai,desi,hinglish,hindi,shayari,relatable,warm",
+    "assetPath": "templates/tpl_desi_chai_card.png",
+    "aspectRatio": 1.0,
+    "license": "CC0-1.0 (AI Meme Factory Original)"
+  },
+  {
+    "id": "bundled_07",
+    "title": "Dark Aesthetic Portrait",
+    "category": "Reaction",
+    "tags": "dark,quote,portrait,instagram,4:5,minimal",
+    "assetPath": "templates/tpl_dark_quote_portrait.png",
+    "aspectRatio": 0.8,
+    "license": "CC0-1.0 (AI Meme Factory Original)"
+  },
+  {
+    "id": "bundled_08",
+    "title": "Blank White Canvas",
+    "category": "Blank",
+    "tags": "blank,white,square,clean,custom",
+    "assetPath": "templates/tpl_blank_square.png",
+    "aspectRatio": 1.0,
+    "license": "CC0-1.0 (AI Meme Factory Original)"
+  }
+]
