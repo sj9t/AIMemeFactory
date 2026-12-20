@@ -113,52 +113,57 @@ class PrivateMediaStorage(
         preserveAlpha: Boolean,
     ): ImportedImageResult = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
+        val tempCopy = File.createTempFile("import_", ".tmp", context.cacheDir)
+        try {
+            resolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(tempCopy).use { out -> input.copyTo(out) }
+            } ?: error("Unable to open image stream")
 
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(sourceUri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, bounds)
-        } ?: error("Unable to open image stream")
-
-        val rawW = bounds.outWidth.coerceAtLeast(1)
-        val rawH = bounds.outHeight.coerceAtLeast(1)
-        val sampleSize = computeInSampleSize(rawW, rawH, maxEdgePx)
-
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val decoded = resolver.openInputStream(sourceUri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOpts)
-        } ?: error("Failed to decode image")
-
-        val orientation = resolver.openInputStream(sourceUri)?.use { stream ->
-            ExifInterface(stream).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL,
-            )
-        } ?: ExifInterface.ORIENTATION_NORMAL
-
-        val oriented = applyExifOrientation(decoded, orientation)
-        if (oriented !== decoded) decoded.recycle()
-
-        val scaled = scaleDownIfNeeded(oriented, maxEdgePx)
-        if (scaled !== oriented) oriented.recycle()
-
-        val relPath = "$relativeDir/$fileName"
-        val outFile = resolveRelativeFile(relPath)
-        outFile.parentFile?.mkdirs()
-
-        FileOutputStream(outFile).use { out ->
-            if (preserveAlpha) {
-                scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
-            } else {
-                scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(tempCopy.absolutePath, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                "Selected file is not a supported image"
             }
-        }
-        val aspectRatio = scaled.width.toFloat() / scaled.height.coerceAtLeast(1).toFloat()
-        scaled.recycle()
 
-        ImportedImageResult(relativePath = relPath, aspectRatio = aspectRatio)
+            val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxEdgePx)
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeFile(tempCopy.absolutePath, decodeOpts)
+                ?: error("Failed to decode image")
+
+            val orientation = runCatching {
+                ExifInterface(tempCopy.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            val oriented = applyExifOrientation(decoded, orientation)
+            if (oriented !== decoded) decoded.recycle()
+
+            val scaled = scaleDownIfNeeded(oriented, maxEdgePx)
+            if (scaled !== oriented) oriented.recycle()
+
+            val relPath = "$relativeDir/$fileName"
+            val outFile = resolveRelativeFile(relPath)
+            outFile.parentFile?.mkdirs()
+
+            FileOutputStream(outFile).use { out ->
+                if (preserveAlpha) {
+                    scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
+                } else {
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                }
+            }
+            val aspectRatio = scaled.width.toFloat() / scaled.height.coerceAtLeast(1).toFloat()
+            scaled.recycle()
+
+            ImportedImageResult(relativePath = relPath, aspectRatio = aspectRatio)
+        } finally {
+            tempCopy.delete()
+        }
     }
 
     private fun computeInSampleSize(width: Int, height: Int, maxEdge: Int): Int {
