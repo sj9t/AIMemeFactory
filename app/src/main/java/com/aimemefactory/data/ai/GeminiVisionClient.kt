@@ -211,7 +211,7 @@ class GeminiVisionClient(
                 put("temperature", JsonPrimitive(0.85))
                 put("maxOutputTokens", JsonPrimitive(2048))
                 put("responseMimeType", JsonPrimitive("application/json"))
-                if (prefs.modelName.startsWith("gemini-3")) {
+                if (modelId.startsWith("gemini-3")) {
                     put("thinkingConfig", buildJsonObject {
                         put("thinkingLevel", JsonPrimitive("low"))
                     })
