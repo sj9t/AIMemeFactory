@@ -871,9 +871,9 @@ private fun AiToolPanel(
             val isLoaded = state.modelStatus.lifecycleState == ModelLifecycleState.LOADED
             Text(
                 text = if (isLoaded) {
-                    "Qwen2.5-1.5B Loaded (${state.modelStatus.deviceResources.availableRamMb} MB free)"
+                    "Offline: Qwen2.5-1.5B Loaded • Online: Gemini ${if (state.geminiPreferences.hasApiKey) "Ready" else "Opt-In"}"
                 } else {
-                    "AI Mode: Offline Fallback (or load Qwen2.5-1.5B)"
+                    "Offline: Smart Fallback • Online: Gemini Flash"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isLoaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -882,7 +882,41 @@ private fun AiToolPanel(
             OutlinedButton(onClick = onOpenModelManager) {
                 Icon(Icons.Default.Memory, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Model")
+                Text("Models")
+            }
+        }
+
+        // Primary Offline + Online (Gemini) Generate Actions — always visible without scrolling
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.isGeneratingCaptions) {
+                OutlinedButton(
+                    onClick = onCancelGeneration,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Cancel")
+                }
+            } else {
+                Button(
+                    onClick = onGenerateBatch,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Offline AI", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onRequestGeminiVision,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Gemini Online", maxLines = 1)
+                }
             }
         }
 
@@ -898,14 +932,14 @@ private fun AiToolPanel(
             ) {
                 Icon(Icons.Default.DocumentScanner, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(if (state.isAnalyzingImage) "Scanning..." else "Scan OCR + Tags")
+                Text(if (state.isAnalyzingImage) "Scanning..." else "Scan OCR + Tags", maxLines = 1)
             }
             OutlinedButton(
                 onClick = onAutoPositionText,
                 enabled = !state.isAnalyzingImage,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Auto-Place Text")
+                Text("Auto-Place Text", maxLines = 1)
             }
         }
 
@@ -972,42 +1006,12 @@ private fun AiToolPanel(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (state.isGeneratingCaptions) {
-                OutlinedButton(
-                    onClick = onCancelGeneration,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Cancel")
-                }
-            } else {
-                Button(
-                    onClick = onGenerateBatch,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Generate 5 Captions")
-                }
-                OutlinedButton(onClick = onGenerateFallback) {
-                    Text("Fast Fallback")
-                }
-            }
-        }
-
         OutlinedButton(
-            onClick = onRequestGeminiVision,
+            onClick = onGenerateFallback,
             enabled = !state.isGeneratingCaptions,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Ask Gemini Flash Vision (${state.geminiPreferences.modelId}, Opt-In)")
+            Text("Fast Offline Fallback (Zero RAM)")
         }
 
         state.geminiSceneContext?.let { ctxText ->

@@ -123,8 +123,8 @@ class ModelManagerImpl(
             ?: return Result.failure(IllegalStateException("${quant.displayName} is not downloaded yet."))
 
         val resources = resourceMonitor.snapshot()
-        if (!resources.canSafelyLoad(quant)) {
-            val msg = "Low available RAM (${resources.availableRamMb} MB free; recommends ${quant.minRecommendedFreeRamMb} MB). Use Q2_K or Offline Smart Fallback."
+        if (resources.isLowMemorySystem || resources.availableRamMb < 650L) {
+            val msg = "Critical low memory (${resources.availableRamMb} MB free). Close background apps or use Offline Smart Fallback."
             _status.update { it.copy(deviceResources = resources, errorMessage = msg) }
             return Result.failure(IllegalStateException(msg))
         }

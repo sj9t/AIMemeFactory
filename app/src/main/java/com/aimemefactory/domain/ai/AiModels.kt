@@ -37,7 +37,7 @@ enum class ModelQuantization(
         fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
         expectedSizeBytes = 1_117_320_736L,
         sha256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
-        minRecommendedFreeRamMb = 1_900L,
+        minRecommendedFreeRamMb = 1_200L,
         summary = "~1.04 GB • Best caption quality for 8 GB RAM devices",
     ),
     Q3_K_M(
@@ -46,7 +46,7 @@ enum class ModelQuantization(
         fileName = "qwen2.5-1.5b-instruct-q3_k_m.gguf",
         expectedSizeBytes = 924_455_968L,
         sha256 = "58cb5c05ecef48e82961f1a2be6544145ea26136f69dddda4bbbd092f0e4b993",
-        minRecommendedFreeRamMb = 1_650L,
+        minRecommendedFreeRamMb = 1_000L,
         summary = "~882 MB • Balanced storage & memory footprint",
     ),
     Q2_K(
@@ -55,7 +55,7 @@ enum class ModelQuantization(
         fileName = "qwen2.5-1.5b-instruct-q2_k.gguf",
         expectedSizeBytes = 752_880_160L,
         sha256 = "5ede348e91ce1e7a330926ec5b202c27b864d065149dc463257fde1f98865b3a",
-        minRecommendedFreeRamMb = 1_350L,
+        minRecommendedFreeRamMb = 800L,
         summary = "~718 MB • Smallest RAM footprint; lower fluency",
     );
 

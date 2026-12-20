@@ -79,6 +79,6 @@ class EditorHistoryManager(
     }
 
     companion object {
-        const val DEFAULT_MAX_HISTORY = 50
+        const val DEFAULT_MAX_HISTORY = 100
     }
 }
