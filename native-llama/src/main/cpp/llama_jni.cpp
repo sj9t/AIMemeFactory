@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <android/log.h>
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <string>
@@ -36,9 +37,22 @@ namespace {
         return (cont + 1) == expected;
     }
 
+    jbyteArray to_jbyte_array(JNIEnv *env, const std::string &s) {
+        const jsize len = static_cast<jsize>(s.size());
+        jbyteArray arr = env->NewByteArray(len);
+        if (arr != nullptr && len > 0) {
+            env->SetByteArrayRegion(arr, 0, len, reinterpret_cast<const jbyte *>(s.data()));
+        }
+        return arr;
+    }
+
 #if HAS_LLAMA_CPP
     llama_model * g_model = nullptr;
     std::string g_loaded_path;
+
+    bool abort_callback(void * /*user_data*/) {
+        return g_cancel_requested.load();
+    }
 #endif
 }
 
@@ -139,8 +153,8 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeCancel(
     g_cancel_requested.store(true);
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerate(
+JNIEXPORT jbyteArray JNICALL
+Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerateBytes(
     JNIEnv *env,
     jobject /*thiz*/,
     jstring prompt_j,
@@ -150,10 +164,10 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerate(
     jobject callback
 ) {
 #if !HAS_LLAMA_CPP
-    return env->NewStringUTF("");
+    return to_jbyte_array(env, "");
 #else
     const char *raw_prompt = env->GetStringUTFChars(prompt_j, nullptr);
-    if (!raw_prompt) return env->NewStringUTF("");
+    if (!raw_prompt) return to_jbyte_array(env, "");
     std::string prompt(raw_prompt);
     env->ReleaseStringUTFChars(prompt_j, raw_prompt);
 
@@ -161,7 +175,7 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerate(
 
     std::lock_guard<std::mutex> lock(g_engine_mutex);
     if (g_model == nullptr) {
-        return env->NewStringUTF("");
+        return to_jbyte_array(env, "");
     }
 
     const llama_vocab *vocab = llama_model_get_vocab(g_model);
@@ -176,7 +190,7 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerate(
     );
     if (n_prompt <= 0) {
         LOGE("Tokenization failed for prompt");
-        return env->NewStringUTF("");
+        return to_jbyte_array(env, "");
     }
 
     std::vector<llama_token> prompt_tokens(static_cast<size_t>(n_prompt));
@@ -190,54 +204,61 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerate(
             true
         ) < 0) {
         LOGE("Tokenization buffer error");
-        return env->NewStringUTF("");
+        return to_jbyte_array(env, "");
     }
 
     llama_context_params cparams = llama_context_default_params();
-    const int safe_max_tokens = max_tokens > 0 ? max_tokens : 160;
+    const int safe_max_tokens = max_tokens > 0 ? max_tokens : 128;
     cparams.n_ctx = static_cast<uint32_t>(n_prompt + safe_max_tokens + 64);
-    cparams.n_batch = static_cast<uint32_t>(std::min<int>(512, std::max<int>(64, n_prompt)));
+    cparams.n_batch = 64;
+    cparams.n_ubatch = 64;
     cparams.n_threads = threads > 0 ? threads : 4;
     cparams.n_threads_batch = cparams.n_threads;
+    cparams.abort_callback = abort_callback;
+    cparams.abort_callback_data = nullptr;
 
     llama_context *ctx = llama_init_from_model(g_model, cparams);
     if (ctx == nullptr) {
         LOGE("Failed to initialize llama_context");
-        return env->NewStringUTF("");
+        return to_jbyte_array(env, "");
     }
 
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler *smpl = llama_sampler_chain_init(sparams);
     llama_sampler_chain_add(
         smpl,
-        llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.12f, 0.0f, 0.0f)
+        llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 48, 1.12f, 0.0f, 0.0f)
     );
     llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
     llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.92f, 1));
     llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature > 0.0f ? temperature : 0.75f));
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
-    jmethodID on_token_method = nullptr;
+    jmethodID on_bytes_method = nullptr;
     if (callback != nullptr) {
         jclass cls = env->GetObjectClass(callback);
-        on_token_method = env->GetMethodID(cls, "onToken", "(Ljava/lang/String;)V");
+        on_bytes_method = env->GetMethodID(cls, "onTokenBytes", "([B)V");
         env->DeleteLocalRef(cls);
     }
 
     std::string generated;
     std::string utf8_pending;
 
-    // Evaluate prompt in batches
-    const int batch_cap = static_cast<int>(cparams.n_batch);
+    // Evaluate prompt in small chunks so cancellation & abort stay responsive
+    const int batch_cap = 64;
     for (int offset = 0; offset < n_prompt; offset += batch_cap) {
-        if (g_cancel_requested.load()) break;
+        if (g_cancel_requested.load()) {
+            llama_sampler_free(smpl);
+            llama_free(ctx);
+            return to_jbyte_array(env, "");
+        }
         int count = std::min(batch_cap, n_prompt - offset);
         llama_batch batch = llama_batch_get_one(prompt_tokens.data() + offset, count);
         if (llama_decode(ctx, batch) != 0) {
-            LOGE("Prompt decode failed at offset %d", offset);
+            LOGI("Prompt decode stopped/failed at offset %d", offset);
             llama_sampler_free(smpl);
             llama_free(ctx);
-            return env->NewStringUTF("");
+            return to_jbyte_array(env, "");
         }
     }
 
@@ -252,16 +273,15 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerate(
         }
 
         char buf[256];
-        int n_piece = llama_token_to_piece(vocab, next_tok, buf, sizeof(buf), 0, true);
+        int n_piece = llama_token_to_piece(vocab, next_tok, buf, sizeof(buf), 0, false);
         if (n_piece > 0) {
             utf8_pending.append(buf, static_cast<size_t>(n_piece));
             generated.append(buf, static_cast<size_t>(n_piece));
 
-            // Emit only complete UTF-8 boundaries to JNI NewStringUTF
-            if (on_token_method != nullptr && is_complete_utf8(utf8_pending)) {
-                jstring chunk = env->NewStringUTF(utf8_pending.c_str());
+            if (on_bytes_method != nullptr && is_complete_utf8(utf8_pending)) {
+                jbyteArray chunk = to_jbyte_array(env, utf8_pending);
                 if (chunk != nullptr) {
-                    env->CallVoidMethod(callback, on_token_method, chunk);
+                    env->CallVoidMethod(callback, on_bytes_method, chunk);
                     env->DeleteLocalRef(chunk);
                 }
                 utf8_pending.clear();
@@ -270,22 +290,22 @@ Java_com_aimemefactory_nativellama_NativeLlamaBridge_nativeGenerate(
 
         llama_batch next_batch = llama_batch_get_one(&next_tok, 1);
         if (llama_decode(ctx, next_batch) != 0) {
-            LOGE("Generation decode failed at step %d", step);
+            LOGI("Generation decode stopped at step %d", step);
             break;
         }
     }
 
-    if (!utf8_pending.empty() && on_token_method != nullptr) {
-        jstring chunk = env->NewStringUTF(utf8_pending.c_str());
+    if (!utf8_pending.empty() && on_bytes_method != nullptr) {
+        jbyteArray chunk = to_jbyte_array(env, utf8_pending);
         if (chunk != nullptr) {
-            env->CallVoidMethod(callback, on_token_method, chunk);
+            env->CallVoidMethod(callback, on_bytes_method, chunk);
             env->DeleteLocalRef(chunk);
         }
     }
 
     llama_sampler_free(smpl);
     llama_free(ctx);
-    return env->NewStringUTF(generated.c_str());
+    return to_jbyte_array(env, generated);
 #endif
 }
 

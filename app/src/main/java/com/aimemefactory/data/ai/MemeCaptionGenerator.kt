@@ -56,7 +56,7 @@ class MemeCaptionGenerator(
             val streamBuffer = StringBuilder()
             val rawOutput = llmEngine.generate(
                 prompt = prompt,
-                maxTokens = 200,
+                maxTokens = 136,
                 temperature = if (language == CaptionLanguage.ENGLISH) 0.80f else 0.65f,
                 onToken = { piece ->
                     streamBuffer.append(piece)

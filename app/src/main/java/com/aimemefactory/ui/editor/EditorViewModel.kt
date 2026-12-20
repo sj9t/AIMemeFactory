@@ -575,7 +575,11 @@ class EditorViewModel(
             _uiState.update {
                 it.copy(
                     isGeneratingCaptions = true,
-                    streamingPreview = "",
+                    streamingPreview = if (!preferFallback && modelManager?.status?.value?.lifecycleState == com.aimemefactory.domain.ai.ModelLifecycleState.LOADED) {
+                        "Warming up Qwen2.5-1.5B on CPU..."
+                    } else {
+                        "Generating captions..."
+                    },
                     generatedCaptions = emptyList(),
                 )
             }
@@ -618,7 +622,7 @@ class EditorViewModel(
 
     fun cancelCaptionGeneration() {
         captionGenerator?.cancelGeneration()
-        _uiState.update { it.copy(isGeneratingCaptions = false) }
+        _uiState.update { it.copy(isGeneratingCaptions = false, streamingPreview = "") }
     }
 
     fun applyCaptionSuggestion(suggestion: CaptionSuggestion) {

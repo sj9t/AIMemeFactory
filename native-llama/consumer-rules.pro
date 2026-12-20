@@ -1,2 +1,3 @@
 -keep class com.aimemefactory.nativellama.NativeLlamaBridge { *; }
 -keep class com.aimemefactory.nativellama.TokenStreamCallback { *; }
+-keep class com.aimemefactory.nativellama.NativeBytesCallback { *; }

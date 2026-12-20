@@ -920,6 +920,19 @@ private fun AiToolPanel(
             }
         }
 
+        if (state.streamingPreview.isNotBlank()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(8.dp),
+            ) {
+                Text(
+                    text = state.streamingPreview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+        }
+
         // Vision OCR + Object Detection actions
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1025,14 +1038,6 @@ private fun AiToolPanel(
                     modifier = Modifier.padding(10.dp),
                 )
             }
-        }
-
-        if (state.streamingPreview.isNotBlank()) {
-            Text(
-                text = state.streamingPreview,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
 
         state.generatedCaptions.forEach { suggestion ->

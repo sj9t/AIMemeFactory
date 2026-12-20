@@ -16,7 +16,8 @@ android {
 
         externalNativeBuild {
             cmake {
-                cppFlags += listOf("-std=c++17", "-O3", "-fexceptions")
+                cFlags += listOf("-O3", "-DNDEBUG")
+                cppFlags += listOf("-std=c++17", "-O3", "-DNDEBUG", "-fexceptions")
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared",
                     "-DLLAMA_CPP_DIR=${rootProject.projectDir}/third_party/llama.cpp",

@@ -15,6 +15,7 @@ import com.aimemefactory.domain.ai.CaptionSuggestion
 import com.aimemefactory.domain.ai.GeminiPreferences
 import com.aimemefactory.domain.ai.ImageAnalysisResult
 import com.aimemefactory.domain.ai.MemePromptBuilder
+import com.aimemefactory.domain.ai.ModelLifecycleState
 import com.aimemefactory.domain.ai.ModelManager
 import com.aimemefactory.domain.ai.ModelManagerStatus
 import com.aimemefactory.domain.media.GifExportConfig
@@ -304,7 +305,11 @@ class VideoStudioViewModel(
             _uiState.update {
                 it.copy(
                     isGeneratingAi = true,
-                    streamingPreview = "",
+                    streamingPreview = if (modelManager?.status?.value?.lifecycleState == ModelLifecycleState.LOADED) {
+                        "Scanning frame & warming up Qwen2.5-1.5B..."
+                    } else {
+                        "Scanning frame & generating captions..."
+                    },
                     aiSuggestions = emptyList(),
                     geminiSceneContext = null,
                 )
@@ -353,7 +358,7 @@ class VideoStudioViewModel(
 
     fun cancelAiGeneration() {
         captionGenerator?.cancelGeneration()
-        _uiState.update { it.copy(isGeneratingAi = false) }
+        _uiState.update { it.copy(isGeneratingAi = false, streamingPreview = "") }
     }
 
     fun requestGeminiVideoVision() {

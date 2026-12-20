@@ -4,6 +4,10 @@ fun interface TokenStreamCallback {
     fun onToken(piece: String)
 }
 
+internal interface NativeBytesCallback {
+    fun onTokenBytes(bytes: ByteArray)
+}
+
 /**
  * Thin JNI wrapper around `libllama_jni.so` (`llama.cpp` C API).
  */
@@ -46,13 +50,23 @@ class NativeLlamaBridge {
 
     fun generate(
         prompt: String,
-        maxTokens: Int = 180,
+        maxTokens: Int = 140,
         temperature: Float = 0.78f,
         threads: Int = 4,
         onToken: TokenStreamCallback? = null,
     ): String {
         if (!isNativeLibraryLoaded) return ""
-        return nativeGenerate(prompt, maxTokens, temperature, threads, onToken)
+        val bytesCallback = if (onToken != null) {
+            object : NativeBytesCallback {
+                override fun onTokenBytes(bytes: ByteArray) {
+                    onToken.onToken(String(bytes, Charsets.UTF_8))
+                }
+            }
+        } else {
+            null
+        }
+        val outBytes = nativeGenerateBytes(prompt, maxTokens, temperature, threads, bytesCallback)
+        return String(outBytes, Charsets.UTF_8)
     }
 
     private external fun nativeIsCompiledWithLlama(): Boolean
@@ -60,11 +74,11 @@ class NativeLlamaBridge {
     private external fun nativeLoadModel(modelPath: String): String
     private external fun nativeUnloadModel()
     private external fun nativeCancel()
-    private external fun nativeGenerate(
+    private external fun nativeGenerateBytes(
         prompt: String,
         maxTokens: Int,
         temperature: Float,
         threads: Int,
-        callback: TokenStreamCallback?,
-    ): String
+        callback: NativeBytesCallback?,
+    ): ByteArray
 }

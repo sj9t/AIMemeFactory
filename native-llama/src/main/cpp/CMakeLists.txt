@@ -4,6 +4,13 @@ project(aimemefactory_llama LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Force -O3 SIMD optimizations for ggml/llama even in Debug APK builds
+set(CMAKE_C_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "" FORCE)
+set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "" FORCE)
+set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING "" FORCE)
+set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING "" FORCE)
+add_compile_options(-O3)
+
 if(NOT DEFINED LLAMA_CPP_DIR)
     set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/llama.cpp")
 endif()
@@ -31,6 +38,7 @@ if(EXISTS "${LLAMA_CPP_DIR}/CMakeLists.txt")
     add_subdirectory("${LLAMA_CPP_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama_cpp_build")
 
     target_compile_definitions(llama_jni PRIVATE HAS_LLAMA_CPP=1)
+    target_compile_options(llama_jni PRIVATE -O3)
     target_link_libraries(llama_jni PRIVATE llama ggml android log)
 else()
     message(WARNING "llama.cpp not found at ${LLAMA_CPP_DIR}. Building JNI stub reporting unavailable backend; clone https://github.com/ggml-org/llama.cpp into third_party/llama.cpp to enable local GGUF inference.")
